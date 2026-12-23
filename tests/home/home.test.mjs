@@ -337,8 +337,11 @@ test('text has at least 4.5:1 contrast over every sample cover, and over plain w
       await page.waitForFunction(() => document.querySelectorAll('#art img').length === 1);
       await page.locator('#art img').evaluate((el) => el.decode());
       const texts = await page.evaluate(findText);
-      const least = viewport.height < 500 ? 5 : 11; // the rest is out of sight
-      assert.ok(texts.length >= least, `${title}: found ${texts.length} pieces of text`);
+      // How many genres fit depends on the font, so look for what must always be there.
+      const expected = [title, 'Play'];
+      if (viewport.height >= 500) expected.push('Free Play', 'All games', 'players', 'search'); // else out of sight
+      const found = texts.map(({ text }) => text.trim());
+      for (const text of expected) assert.ok(found.includes(text), `${title}: "${text}" was not found in ${found.join(', ')}`);
       // Hide the text, then compare its colour with every pixel that was behind it.
       const hide = await page.addStyleTag({ content: '*, ::placeholder { color: transparent !important }' });
       const shot = (await page.screenshot()).toString('base64');

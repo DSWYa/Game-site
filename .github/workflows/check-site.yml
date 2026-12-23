@@ -60,7 +60,7 @@ jobs:
           fi
 
       - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       - run: npm test
       - run: npm run build
