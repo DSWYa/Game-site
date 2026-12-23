@@ -75,7 +75,7 @@ If it does not work, go to "When something is wrong".
 Then make `games/<slug>/`:
 
 - `index.html`: `cp` the upload.
-- `cover.svg`: draw it from what you saw while playing, following `docs/covers.md`.
+- `cover.svg`: draw it from what you saw while playing, following `docs/covers.md`. If the owner sent a picture with the game, ask on the card whether to use it (Recommended), and drop the title question if the title is obvious. `docs/covers.md` says how.
 - `game.json`: as in `docs/CONTRACT.md`. `added` is today. Leave out `updated` and `patchNote`. Leave out `featured` unless they chose a place; to reorder, see [other-changes.md](other-changes.md).
 
 The slug is the title in lowercase words joined by hyphens, and it is permanent. If it is taken, add a word.

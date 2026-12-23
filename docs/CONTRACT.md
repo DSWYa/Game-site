@@ -17,7 +17,6 @@ Every ticket builds against this page. **Do not change it inside a ticket**: if 
 | Path | Purpose | Ticket |
 | --- | --- | --- |
 | `package.json`, `package-lock.json`, `.gitignore`, `scripts/build.mjs`, `scripts/serve.mjs`, `tests/build/**` | Tooling | Foundation |
-| `games/sample-*/**` | Temporary sample games | Foundation, removed by Add games |
 | `site/index.html`, `site/home.css`, `site/home.js`, `tests/home/**` | Homepage | Homepage |
 | `site/play.html`, `site/play.css`, `site/play.js`, `site/storage-shim.js`, `tests/play/**` | Player | Player |
 | `scripts/check.mjs`, `scripts/smoke.mjs`, `scripts/lib/**`, `tests/checks/**` | Game checks | Checks |
@@ -33,7 +32,7 @@ A worker edits only its own paths. The exception is Site QA, which runs after Ho
 `games/<slug>/` holds exactly three files. The slug is lowercase words joined by hyphens and never changes, because it is the game's link and its save-data key.
 
 - `index.html`: the game exactly as uploaded. Never edit it to suit the site; patches replace it whole.
-- `cover.svg`: 800 by 800 illustrated cover, no title text, subject centred so it survives cropping.
+- `cover.svg`: 800 by 800 illustrated cover, or the owner's own art embedded in an SVG, no title text, subject centred so it survives cropping.
 - `game.json`:
 
 ```json

@@ -79,3 +79,12 @@ node .claude/skills/add-or-patch-game/scripts/cover-sheet.mjs games/<slug>/cover
 ```
 
 Expect to redraw something after the first look: shapes that seemed fine as numbers often join up badly.
+
+## When the owner sends their own picture
+
+Their art comes before this style. Turn it into `cover.svg` like this:
+
+- Crop to a square without the title, which the site already shows beside it. Keep the action in the middle, because the homepage cuts a curve from the left side.
+- Shrink it to 800 by 800 at most. Pixel art goes down to its true size, with `image-rendering:pixelated` on the `<image>`. Aim for under 300 KB.
+- Embed it: `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><image width="800" height="800" href="data:image/png;base64,..."/></svg>`
+- Take `color` from the picture's darkest large area, and look at it on the homepage and at 88px like any other cover. `games/lifeline/` is an example.

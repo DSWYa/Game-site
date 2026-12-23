@@ -74,27 +74,6 @@ test('a save survives a patch that replaces index.html', async () => {
   });
 });
 
-test('the sample games keep separate high scores', async (t) => {
-  const slugs = ['sample-cat-lander', 'sample-deep-dig'];
-  try {
-    for (const slug of slugs) await cp(path.join(GAMES, slug), path.join(site.root, 'games', slug), { recursive: true });
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return t.skip('the sample games have been removed'); // expected once real games arrive
-  }
-  await site.build();
-  await withVisitor(async (context, page) => {
-    // setScore is the samples' own scoring function, so this is their own save code running.
-    let game = await openGame(page, site, slugs[0]);
-    await game.evaluate('setScore(5)');
-    game = await openGame(page, site, slugs[1]);
-    assert.equal(await game.textContent('#best'), '0');
-    await game.evaluate('setScore(9)');
-    game = await openGame(page, site, slugs[0]);
-    assert.equal(await game.textContent('#best'), '5');
-  });
-});
-
 /**
  * Everything a game might do to a storage object. Runs in the page and returns plain results.
  * One known difference is left out: Chromium's Object.keys() also lists a save called "getItem" or
