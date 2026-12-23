@@ -1,0 +1,77 @@
+# Puts main on GitHub Pages. To run it by hand: Actions > Deploy > Run workflow.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # also how auto-publish.yml starts it
+
+permissions: {}
+
+# One at a time. A newer run replaces a waiting one, which is safe because each run publishes main as
+# it is when the run starts, not as it was when the run was requested.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish the site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm run build # needs no packages
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Runs started by a workflow email nobody when they fail, so keep an issue open while the site is stuck.
+  tell-owner:
+    name: Tell the owner
+    needs: deploy
+    if: always() && (needs.deploy.result == 'failure' || needs.deploy.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      RESULT: ${{ needs.deploy.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: The site could not be updated
+    steps:
+      - name: Open or close the issue
+        run: |
+          issue=$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '[.[] | select(.title == env.TITLE and .pull_request == null)][0].number // empty')
+          if [ "$RESULT" = success ]; then
+            [ -z "$issue" ] || gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed --silent
+            exit 0
+          fi
+          body="The latest changes are saved but are not on the site yet. Visitors still see the last working version. Ask Claude to look at $RUN, or open it and choose \"Re-run failed jobs\"."
+          if [ -n "$issue" ]; then
+            gh api "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
+          else
+            gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f "assignees[]=$OWNER" --silent
+          fi
