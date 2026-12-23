@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Planes</title>
+<style>
+body { margin: 0; overflow: hidden; background: #8b3560; color: #fff; font: 600 18px system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+p { position: fixed; margin: 0; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .75); }
+.hud { top: 12px; right: 12px; } .how { left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: 86vw; box-sizing: border-box; text-align: center; }
+</style>
+</head>
+<body>
+<canvas width="800" height="600"></canvas>
+<p class="hud">Score <span id="score">0</span> &nbsp; Best <span id="best">0</span></p>
+<p class="how">White plane: A and D. Teal plane: left and right arrows. Pop the most balloons.</p>
+<script>
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height, keys = {};
+let score = 0, best = Number(localStorage.getItem('highscore')) || 0;
+function setScore(n) {
+  score = n;
+  if (score > best) localStorage.setItem('highscore', best = score);
+  document.querySelector('#score').textContent = score;
+  document.querySelector('#best').textContent = best;
+}
+function rect(color, x, y, w, h) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function circle(color, x, y, r) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+addEventListener('keydown', (e) => {
+  if (/^(Arrow| )/.test(e.key)) e.preventDefault();
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (!e.repeat) press(key);
+  keys[key] = true;
+});
+addEventListener('keyup', (e) => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
+addEventListener('blur', () => { for (const key in keys) keys[key] = false; });
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(Math.max(now - last, 0) / 1000, .05);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+const planes = [
+  { x: 200, y: 200, angle: 0, color: '#fff', left: 'a', right: 'd', points: 0 },
+  { x: 600, y: 400, angle: 3, color: '#4fd0c5', left: 'ArrowLeft', right: 'ArrowRight', points: 0 },
+];
+let balloon = { x: 400, y: 200 };
+function press() {}
+function update(dt) {
+  for (const p of planes) {
+    p.angle += ((keys[p.right] || 0) - (keys[p.left] || 0)) * 3.2 * dt;
+    p.x = (p.x + Math.cos(p.angle) * 190 * dt + W) % W;
+    p.y = (p.y + Math.sin(p.angle) * 190 * dt + H) % H;
+    if (Math.hypot(p.x - balloon.x, p.y - balloon.y) > 48) continue;
+    p.points++;
+    setScore(Math.max(...planes.map((plane) => plane.points)));
+    balloon = { x: 60 + Math.random() * (W - 120), y: 60 + Math.random() * (H - 120) };
+  }
+}
+function draw() {
+  rect('#8b3560', 0, 0, W, H);
+  circle('#ffd166', balloon.x, balloon.y, 28); rect('#ffd166', balloon.x - 1, balloon.y + 28, 2, 26);
+  for (const p of planes) {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.moveTo(32, 0); ctx.lineTo(-24, -20); ctx.lineTo(-12, 0); ctx.lineTo(-24, 20); ctx.fill(); ctx.restore();
+  }
+  ctx.font = '900 40px system-ui, sans-serif';
+  planes.forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillText(p.points, 330 + i * 110, 60); });
+}
+setScore(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

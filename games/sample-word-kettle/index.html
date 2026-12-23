@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Kettle</title>
+<style>
+body { margin: 0; overflow: hidden; background: #1f4a99; color: #fff; font: 600 18px system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+p { position: fixed; margin: 0; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .75); }
+.hud { top: 12px; right: 12px; } .how { left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: 86vw; box-sizing: border-box; text-align: center; }
+</style>
+<canvas width="800" height="600"></canvas>
+<p class="hud">Score <span id="score">0</span> &nbsp; Best <span id="best">0</span></p>
+<p class="how">Unscramble the word. Type it, then press enter.</p>
+<script>
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height, keys = {};
+let score = 0, best = Number(localStorage.getItem('highscore')) || 0;
+function setScore(n) {
+  score = n;
+  if (score > best) localStorage.setItem('highscore', best = score);
+  document.querySelector('#score').textContent = score;
+  document.querySelector('#best').textContent = best;
+}
+function rect(color, x, y, w, h) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function circle(color, x, y, r) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+addEventListener('keydown', (e) => {
+  if (/^(Arrow| )/.test(e.key)) e.preventDefault();
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (!e.repeat) press(key);
+  keys[key] = true;
+});
+addEventListener('keyup', (e) => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
+addEventListener('blur', () => { for (const key in keys) keys[key] = false; });
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(Math.max(now - last, 0) / 1000, .05);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+const words = ['tea', 'cup', 'steam', 'spoon', 'sugar', 'kettle', 'biscuit', 'teapot'];
+let round = 0, word, letters, typed, heat;
+function next() {
+  word = words[round++ % words.length];
+  letters = [...word.slice(1), word[0]].join('');
+  typed = ''; heat = 0;
+}
+function press(key) {
+  if (key === 'Backspace') typed = typed.slice(0, -1);
+  if (/^[a-z]$/.test(key)) typed = (typed + key).slice(0, 10);
+  if (key !== 'Enter') return;
+  if (typed === word) { setScore(score + word.length); next(); }
+  typed = '';
+}
+function update(dt) {
+  heat += dt / 20;
+  if (heat > 1) { setScore(0); round = 0; next(); }
+}
+function tiles(text, y, fill) {
+  [...text].forEach((letter, i) => {
+    const x = 400 + (i - text.length / 2) * 74;
+    rect(fill, x + 4, y, 66, 70);
+    ctx.fillStyle = '#23305e'; ctx.font = '900 42px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(letter.toUpperCase(), x + 37, y + 50);
+  });
+}
+function draw() {
+  rect('#1f4a99', 0, 0, W, H);
+  tiles(letters, 130 + Math.sin(last / 400) * 8, '#fff6e3');
+  tiles(typed, 260, '#ffcf4a');
+  rect('#143266', 150, 400, 500, 30);
+  rect('#ff7f5c', 150, 400, 500 * heat, 30);
+}
+next();
+setScore(0);
+requestAnimationFrame(frame);
+</script>

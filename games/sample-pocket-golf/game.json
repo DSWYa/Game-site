@@ -1,0 +1,14 @@
+{
+  "title": "Pocket Golf",
+  "line": "Nine tiny islands, one ball, a lot of ocean.",
+  "genre": "Sports",
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "color": "#14606d",
+  "added": "2026-11-05",
+  "featured": 2,
+  "updated": "2026-12-19",
+  "patchNote": "Wider greens and a calmer ocean."
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Bus</title>
+<style>
+body { margin: 0; overflow: hidden; background: #123a56; color: #fff; font: 600 18px system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+p { position: fixed; margin: 0; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .75); }
+.hud { top: 12px; right: 12px; } .how { left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: 86vw; box-sizing: border-box; text-align: center; }
+</style>
+</head>
+<body>
+<canvas width="800" height="600"></canvas>
+<p class="hud">Score <span id="score">0</span> &nbsp; Best <span id="best">0</span></p>
+<p class="how">Left and right to change lane, space to brake.</p>
+<script>
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height, keys = {};
+let score = 0, best = Number(localStorage.getItem('highscore')) || 0;
+function setScore(n) {
+  score = n;
+  if (score > best) localStorage.setItem('highscore', best = score);
+  document.querySelector('#score').textContent = score;
+  document.querySelector('#best').textContent = best;
+}
+function rect(color, x, y, w, h) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function circle(color, x, y, r) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+addEventListener('keydown', (e) => {
+  if (/^(Arrow| )/.test(e.key)) e.preventDefault();
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (!e.repeat) press(key);
+  keys[key] = true;
+});
+addEventListener('keyup', (e) => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
+addEventListener('blur', () => { for (const key in keys) keys[key] = false; });
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(Math.max(now - last, 0) / 1000, .05);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+let lane, cars, road = 0, wait;
+function reset() { lane = 1; cars = []; wait = .6; }
+function press(key) {
+  if (key === 'ArrowLeft') lane = Math.max(0, lane - 1);
+  if (key === 'ArrowRight') lane = Math.min(2, lane + 1);
+}
+function update(dt) {
+  const speed = (260 + score * 8) * (keys[' '] ? .4 : 1);
+  road = (road + speed * dt) % 80;
+  wait -= dt * speed / 260;
+  if (wait < 0) { cars.push({ lane: Math.floor(Math.random() * 3), y: -90 }); wait = 1.1; }
+  for (const car of cars) car.y += speed * dt;
+  if (cars.some((car) => car.lane === lane && car.y > 330 && car.y < 560)) { setScore(0); return reset(); }
+  const passed = cars.filter((car) => car.y > H).length;
+  if (passed) { cars = cars.filter((car) => car.y <= H); setScore(score + passed); }
+}
+function draw() {
+  rect('#123a56', 0, 0, W, H);
+  rect('#26323c', 190, 0, 420, H);
+  for (let y = road - 80; y < H; y += 80) { rect('#ffe9a8', 326, y, 8, 40); rect('#ffe9a8', 466, y, 8, 40); }
+  for (const car of cars) { rect('#e8434f', 225 + car.lane * 140, car.y, 70, 90); rect('#bff0f5', 235 + car.lane * 140, car.y + 55, 50, 18); }
+  rect('#ffb62e', 220 + lane * 140, 420, 80, 140); rect('#bff0f5', 230 + lane * 140, 430, 60, 24);
+}
+reset();
+setScore(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
