@@ -64,5 +64,21 @@ jobs:
 
       - run: npm test
       - run: npm run build
-      - name: Open every game
-        run: npm run smoke
+      # A change to the site or the tools can break any game, so it opens them all. A change to games
+      # opens only those games: an old game with a problem must not hold up a new one.
+      - name: Open the games
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)games'; then
+            mapfile -t changed < <(git diff --name-only --no-renames HEAD^1 HEAD -- games | cut -d/ -f2 | sort -u)
+            games=()
+            for game in "${changed[@]}"; do
+              if [ -d "games/$game" ]; then games+=("$game"); fi
+            done
+            if [ "${#games[@]}" = 0 ]; then
+              echo "No games to open: this only removes games."
+              exit
+            fi
+            npm run smoke -- "${games[@]}"
+          else
+            npm run smoke
+          fi

@@ -43,3 +43,8 @@ test('names that the workflows use to find each other match', () => {
     assert.match(workflows[name], /^  workflow_dispatch:/m);
   }
 });
+
+test('a change to games opens only those games, so an old broken game cannot hold up a new one', () => {
+  assert.match(workflows['check-site.yml'], /git diff --quiet HEAD\^1 HEAD -- \. ':\(exclude\)games'/);
+  assert.match(workflows['check-site.yml'], /npm run smoke -- "\$\{games\[@\]\}"/);
+});
