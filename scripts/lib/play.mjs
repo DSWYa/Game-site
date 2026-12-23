@@ -12,6 +12,7 @@ export const TIMING = {
 };
 const VIEWPORT = { width: 1280, height: 720 };
 const LIMITS = { dialogs: 20, popups: 10, reloads: 8 };
+const RELOADS = { quiet: 1_500, longest: 10_000 }; // milliseconds without a reload, and to wait for that
 const KEYS = ['Enter', 'Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'w', 'a', 's', 'd'];
 
 /** Ends play early with a verdict: 'frozen', 'crashed', 'left', 'dialogs', 'popups' or 'reloads'. */
@@ -205,14 +206,31 @@ async function visit({ context, url, site, seen, timing, stop }) {
     }
   };
 
+  /** A game may reload once, but not keep going. Slow computers reload slowly, so wait for it to stop. */
+  const settle = async () => {
+    await sleep(timing.settle);
+    if (counts.reloads < 2) return;
+    const start = Date.now();
+    let count = counts.reloads;
+    let quietSince = start;
+    while (Date.now() - quietSince < RELOADS.quiet) {
+      if (Date.now() - start > RELOADS.longest) throw new Stop('reloads');
+      await sleep(100);
+      if (counts.reloads !== count) {
+        count = counts.reloads;
+        quietSince = Date.now();
+      }
+    }
+  };
+
   await unlessBusy(() => page.goto(url, { waitUntil: 'commit', timeout: timing.total }));
   if (!(await waitForPicture(timing.blank, timing.prod))) {
     seen.blank = 'start';
     return;
   }
-  await sleep(timing.settle);
+  await settle();
   await press(KEYS);
-  await sleep(timing.settle);
+  await settle();
   if (!(await waitForPicture(timing.blankAfterPlay, [timing.blankAfterPlay / 3]))) seen.blank = 'play';
 }
 

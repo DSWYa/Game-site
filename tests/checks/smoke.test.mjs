@@ -29,6 +29,7 @@ const GAMES = {
   handled: canvas("draw(); const p = Promise.reject(new Error('dealt with')); setTimeout(() => p.catch(() => {}), 50);"),
   dialogs: canvas("alert('Welcome'); let name; while (!name) name = prompt('Name?'); if (!confirm('Ready?')) throw 1; draw();"),
   'reloads-on-key': canvas("draw(); addEventListener('keydown', () => location.reload());"),
+  'reloads-once': { page: '<!doctype html><h1>Hi</h1><script>if (!sessionStorage.seen) { sessionStorage.seen = 1; location.reload(); }</script>' },
   popup: canvas("draw(); addEventListener('click', () => window.open('https://ads.example/'));"),
   'link-out': { page: '<!doctype html><h1>Hi</h1><a href="https://example.com/" style="position:fixed;inset:0">x</a>' },
   'has-server': canvas("draw(); fetch('/api/scores').then((r) => r.ok ? r.json() : []);"),
@@ -51,6 +52,7 @@ const GAMES = {
   'freezes-later': canvas("draw(); addEventListener('keydown', () => { while (true) {} });"),
   'dialogs-forever': { page: '<!doctype html><h1>Hi</h1><script>while (true) alert(1);</script>' },
   reloads: { page: '<!doctype html><h1>Hi</h1><script>location.reload();</script>' },
+  'reloads-slowly': { page: '<!doctype html><h1>Hi</h1><script>const t = Date.now(); while (Date.now() - t < 250);</script><script>location.reload();</script>' },
   leaves: canvas("draw(); location.href = 'https://example.com/';"),
   'replaces-itself': { page: '<!doctype html><h1>Hi</h1><script>location.href = URL.createObjectURL(new Blob(["<h1>Yo</h1>"], { type: "text/html" }));</script>' },
   'leaves-nowhere': canvas("draw(); location.href = 'level2.html';"),
@@ -79,7 +81,7 @@ const fails = (slug, pattern) =>
     assert.match(found[0], pattern);
   });
 
-for (const slug of ['good', 'slow-start', 'waits-for-key', 'waits-for-click', 'tiny-text', 'webgl', 'refused', 'handled', 'dialogs', 'reloads-on-key', 'popup', 'link-out', 'saves']) passes(slug);
+for (const slug of ['good', 'slow-start', 'waits-for-key', 'waits-for-click', 'tiny-text', 'webgl', 'refused', 'handled', 'dialogs', 'reloads-on-key', 'reloads-once', 'popup', 'link-out', 'saves']) passes(slug);
 passes('has-server', /no server/);
 passes('no-icon');
 passes('outside-font', /another website.*fonts\.example\.invalid.*still ran/);
@@ -100,6 +102,7 @@ fails('freezes', /froze/);
 fails('freezes-later', /froze/);
 fails('dialogs-forever', /message boxes/);
 fails('reloads', /reloading itself/);
+fails('reloads-slowly', /reloading itself/);
 fails('leaves', /another page.*example\.com/);
 fails('replaces-itself', /replaces its own page/);
 fails('leaves-nowhere', /not there: level2\.html/);
