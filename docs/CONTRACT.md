@@ -71,7 +71,7 @@ Commands exit non-zero on failure and name the game, the problem and the fix in 
 ## Build output
 
 - `dist/` holds everything in `site/`, plus `games/<slug>/index.html` and `games/<slug>/cover.svg`.
-- `dist/catalog.json` is `{ "games": [ ... ] }`: every `game.json` with its `slug` added. Order: featured ascending, then `added` newest first, then title.
+- `dist/catalog.json` is `{ "games": [ ... ] }`: every `game.json` with its `slug` added. Order: featured games first (ascending), then the rest; ties go by `added` newest first, then title, then slug.
 - In each built game page, the build puts `<script src="../../storage-shim.js" data-game="<slug>"></script>` ahead of every other script. The source file is untouched.
 
 ## Behaviour shared between pages
