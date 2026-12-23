@@ -4,5 +4,7 @@
   "genre": "Strategy",
   "players": { "min": 1, "max": 1 },
   "color": "#3a1036",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "updated": "2026-12-23",
+  "patchNote": "Fire burns longer, poison hits hard then fades, and you're warned when no trigger will go off."
 }
