@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { cp } from 'node:fs/promises';
-import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { openGame, startSite } from './helpers.mjs';
 
-const GAMES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../games');
 const blank = '<!doctype html><title>Blank</title><body></body>';
 const events = `<!doctype html><script>
 window.seen = [];
