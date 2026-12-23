@@ -3,6 +3,7 @@
 
 const GENRES = ['Arcade', 'Puzzle', 'Racing', 'Sports', 'Strategy', 'Adventure', 'Word', 'Card', 'Other'];
 const LABEL_DAYS = 14;
+const SLOW = 1500; // say so when the catalogue takes longer than this
 const HOVER_DELAY = 70; // lets the pointer cross other tiles on its way to Play
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +29,7 @@ let games = []; // catalogue entries, each with its `tile` and `label`
 let shown = []; // the ones that match the filters
 let selected = null;
 let genre = null;
+let saving;
 
 /* Dates */
 
@@ -67,6 +69,7 @@ function select(game) {
   if (game === selected) return;
   selected?.tile.removeAttribute('aria-current');
   selected = game;
+  savePlaceSoon();
   if (!game) return showArt(null);
 
   game.tile.setAttribute('aria-current', 'true');
@@ -85,21 +88,24 @@ function select(game) {
 
 function showArt(game) {
   if (!game) return page.art.replaceChildren();
-  const image = cover(game);
-  const previous = page.art.lastElementChild;
-  if (!previous || reducedMotion.matches) return page.art.replaceChildren(image);
+  const image = new Image();
+  image.alt = '';
+  image.fetchPriority = 'high';
+  image.src = coverAddress(game);
+  // The last artwork stays until the next has arrived, so a slow cover never leaves a gap.
+  const previous = [...page.art.children].findLast((art) => art.complete && art.naturalWidth);
+  if (!previous) return page.art.replaceChildren(image);
   page.art.replaceChildren(previous, image);
-  image.animate({ opacity: [0, 1] }, 250).finished.then(() => previous.remove(), () => {});
+  const finish = () => previous.remove();
+  image.decode().then(() => {
+    if (reducedMotion.matches || !image.isConnected) return finish();
+    image.animate({ opacity: [0, 1] }, 250).finished.then(finish, finish);
+  }, finish);
 }
 
 const playerAddress = (game) => `play.html?game=${encodeURIComponent(game.slug)}`;
 
-function cover(game) {
-  const image = new Image();
-  image.alt = '';
-  image.src = `games/${encodeURIComponent(game.slug)}/cover.svg`;
-  return image;
-}
+const coverAddress = (game) => `games/${encodeURIComponent(game.slug)}/cover.svg`;
 
 function showMessage(title, text, actionText, action) {
   select(null);
@@ -143,6 +149,7 @@ function applyFilters() {
     });
   }
   updateMore();
+  savePlaceSoon();
 }
 
 function describeNoMatches(players) {
@@ -183,7 +190,11 @@ function addTile(game) {
   tile.draggable = false;
   tile.setAttribute('aria-label', `Play ${game.title}${game.label && `, ${game.label.toLowerCase()}`}`);
   tile.style.setProperty('--tile-color', game.color);
-  tile.append(cover(game));
+  const image = new Image();
+  image.loading = 'lazy'; // must be set before the address
+  image.alt = '';
+  image.src = coverAddress(game);
+  tile.append(image);
   if (game.label) {
     const label = document.createElement('span');
     label.className = 'label';
@@ -296,13 +307,54 @@ function listen() {
   page.before.addEventListener('click', () => scrollRow(-1));
   page.after.addEventListener('click', () => scrollRow(1));
   page.tiles.addEventListener('scroll', updateMore, { passive: true });
+  page.tiles.addEventListener('scroll', savePlaceSoon, { passive: true });
+  addEventListener('scroll', savePlaceSoon, { passive: true });
+  document.addEventListener('click', (event) => event.target.closest?.('a') && savePlace());
   new ResizeObserver(updateMore).observe(page.tiles);
+}
+
+/* Coming back: the filters, game and scroll position live in this page's history entry. */
+
+function savePlace() {
+  clearTimeout(saving);
+  if (!games.length) return;
+  const place = {
+    genre,
+    players: page.players.value,
+    search: page.search.value,
+    game: selected?.slug,
+    left: page.tiles.scrollLeft,
+    top: scrollY,
+  };
+  history.replaceState(place, '');
+}
+
+/** Browsers limit how often history can change, so wait for a pause. */
+function savePlaceSoon() {
+  clearTimeout(saving);
+  saving = setTimeout(savePlace, 300);
+}
+
+function restorePlace(place) {
+  if (!place) return applyFilters();
+  const button = [...page.genres.children].find(({ value }) => value && value === place.genre);
+  genre = button?.value ?? null;
+  page.players.value = place.players;
+  page.search.value = place.search;
+  select(games.find(({ slug }) => slug === place.game) ?? null);
+  applyFilters();
+  page.tiles.scrollTo({ left: place.left, behavior: 'instant' });
+  if (button) page.genres.scrollLeft = button.offsetLeft - page.genres.clientWidth / 3;
+  scrollTo({ top: place.top, behavior: 'instant' });
 }
 
 /* Start */
 
 async function load() {
   let catalog;
+  const slow = setTimeout(() => {
+    if (page.action.hidden) setTitle($('message-title'), 'Loading games');
+  }, SLOW);
   try {
     const response = await fetch('catalog.json', { cache: 'no-cache', signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error(`catalog.json answered ${response.status}`);
@@ -312,6 +364,8 @@ async function load() {
     console.error(error);
     showMessage('Games did not load', 'Check your internet connection, then try again.', 'Try again', retry);
     return;
+  } finally {
+    clearTimeout(slow);
   }
   if (!catalog.length) {
     showMessage('No games yet', 'The first one is on its way. Check again in a little while.', 'Check again', retry);
@@ -327,7 +381,7 @@ async function load() {
   const used = GENRES.filter((name) => games.some((game) => game.genre === name));
   page.genres.replaceChildren(genreButton('All games', ''), ...used.map((name) => genreButton(name, name)));
   page.genres.hidden = page.tools.hidden = false;
-  applyFilters();
+  restorePlace(history.state);
 }
 
 async function retry() {
