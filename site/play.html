@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Play</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Loaded without blocking, so a slow font never delays a game. -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,900&family=Figtree:wght@400;700&display=swap">
+<link rel="stylesheet" href="play.css">
+<script type="module" src="play.js"></script>
+</head>
+<body>
+<a id="back" class="pill back is-visible is-armed" href="index.html">Back to library</a>
+<main id="message" class="message" hidden>
+<h1 id="message-title"></h1>
+<p id="message-text"></p>
+<div class="actions">
+<button id="retry" class="pill" type="button" hidden>Try again</button>
+<a class="pill" href="index.html">Back to library</a>
+</div>
+</main>
+<noscript><p class="noscript">Games need JavaScript. Turn it on in your browser, then reload this page.</p></noscript>
+</body>
+</html>
