@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Play</title>
+<meta name="description" content="Free browser games to play with friends and family. Pick one and it starts right away.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2327245c'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='%23fff' stroke='%23fff' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,900&family=Figtree:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="home.css">
+<script type="module" src="home.js"></script>
+</head>
+<body>
+<main class="home">
+  <div class="art" id="art" aria-hidden="true"></div>
+
+  <header class="header">
+    <h1 class="brand">Free Play</h1>
+    <div class="genres" id="genres" role="group" aria-label="Genre" hidden></div>
+    <form class="tools" id="tools" role="search" hidden>
+      <select class="players" id="players" aria-label="Players">
+        <option value="any">Any players</option>
+        <option value="one">1 player</option>
+        <option value="more">2 or more</option>
+      </select>
+      <input class="search" id="search" type="search" aria-label="Search games" placeholder="Search games" maxlength="60" autocomplete="off" enterkeyhint="search">
+    </form>
+  </header>
+
+  <section class="hero" id="preview" aria-label="Selected game" hidden>
+    <h2 class="title" id="title"></h2>
+    <p class="line" id="line"></p>
+    <p class="news" id="news"><span class="label" id="label"></span> <span id="note"></span></p>
+    <p class="facts"><span id="genre"></span><span id="player-count"></span></p>
+    <a class="button" id="play">Play</a>
+  </section>
+
+  <section class="hero" id="message">
+    <noscript><p class="line">Free Play needs JavaScript to show its games. Turn it on in your browser settings, then reload this page.</p></noscript>
+    <div class="hero-text" role="status">
+      <h2 class="title" id="message-title"></h2>
+      <p class="line" id="message-text"></p>
+    </div>
+    <button class="button" id="message-action" type="button" hidden></button>
+  </section>
+
+  <nav class="shelf" id="shelf" aria-label="Games">
+    <ul class="tiles" id="tiles"></ul>
+    <button class="more more-before" id="before" type="button" tabindex="-1" aria-label="Show earlier games" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="more more-after" id="after" type="button" tabindex="-1" aria-label="Show more games" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </nav>
+
+  <p class="visually-hidden" id="count" role="status"></p>
+</main>
+</body>
+</html>
