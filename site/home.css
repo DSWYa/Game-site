@@ -4,6 +4,8 @@
   --edge: max(4vw, 20px);
   --tile: 124px;
   --tile-selected: 158px;
+  --split: 36%; /* where the artwork starts */
+  --arrow: 40px; /* room for the row's arrow buttons */
 }
 
 * { box-sizing: border-box; }
@@ -20,6 +22,9 @@ body {
 h1, h2, p, ul { margin: 0; padding: 0; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
+
+/* Keeps white shapes visible on pale artwork. Before the focus ring, which replaces it. */
+.search, .tile, .tile .label { box-shadow: 0 0 0 1px rgb(12 10 32 / .45); }
 
 /* Dark, white, dark rings: visible on any artwork. */
 :focus-visible {
@@ -39,11 +44,12 @@ button, select { cursor: pointer; }
 /* Artwork. It never reaches the text column: .hero ends where .art begins. */
 .art {
   position: absolute;
-  inset: 0 0 0 36%;
+  inset: 0 0 0 var(--split);
   overflow: hidden;
   background: rgb(255 255 255 / .07);
   clip-path: ellipse(100% 130% at 100% 40%);
 }
+.art:empty { background: none; }
 .art img {
   position: absolute;
   inset: 0;
@@ -116,6 +122,7 @@ button, select { cursor: pointer; }
   font-size: 16px;
 }
 .search::placeholder { color: #5b5873; opacity: 1; }
+.search:placeholder-shown::-webkit-search-cancel-button { display: none; }
 
 /* One row when there is room for it and few enough genres. */
 @media (min-width: 1260px) {
@@ -142,7 +149,7 @@ button, select { cursor: pointer; }
   justify-content: flex-end;
   align-items: flex-start;
   gap: 18px;
-  width: calc(36% - var(--edge) - 16px);
+  width: calc(var(--split) - var(--edge) - 16px);
   margin-left: var(--edge);
   padding: 24px 0 clamp(8px, 40vh - 240px, 180px);
   container-type: inline-size;
@@ -202,7 +209,7 @@ button, select { cursor: pointer; }
   min-height: calc(var(--tile-selected) + 74px);
   padding: 20px var(--edge) 54px;
   overflow-x: auto;
-  scroll-padding-inline: calc(var(--edge) + 46px);
+  scroll-padding-inline: calc(var(--edge) + var(--arrow) + 6px);
   scrollbar-width: none;
   list-style: none;
   --fade-before: 0px;
@@ -210,8 +217,8 @@ button, select { cursor: pointer; }
   mask-image: linear-gradient(to right, transparent, #000 var(--fade-before), #000 calc(100% - var(--fade-after)), transparent);
 }
 .tiles::-webkit-scrollbar { display: none; }
-.has-before .tiles { --fade-before: calc(var(--edge) + 40px); }
-.has-after .tiles { --fade-after: calc(var(--edge) + 40px); }
+.has-before .tiles { --fade-before: calc(var(--edge) + var(--arrow)); }
+.has-after .tiles { --fade-after: calc(var(--edge) + var(--arrow)); }
 .tiles li { flex: none; }
 .tile {
   position: relative;
@@ -265,6 +272,12 @@ button, select { cursor: pointer; }
   stroke-linejoin: round;
 }
 
+/* On touch screens a swipe moves the row, and arrows would only cover the small tiles. */
+@media (hover: none) {
+  :root { --arrow: 0px; }
+  .more { display: none; }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -287,9 +300,10 @@ button, select { cursor: pointer; }
 }
 
 /* Phones and upright tablets: artwork between the filters and the words. */
-@media (max-width: 899px) and (max-aspect-ratio: 1/1) {
+@media (max-width: 899px) and (max-aspect-ratio: 1/1), (max-width: 559px) {
   :root { --tile: 88px; --tile-selected: 112px; }
-  .header { gap: 12px; padding-top: 16px; }
+  /* The height it will have, so the artwork does not move when the filters arrive. */
+  .header { gap: 12px; align-content: start; min-height: 172px; padding-top: 16px; }
   .brand, .tools { flex: 1 1 100%; min-width: 0; }
   .genres {
     flex-wrap: nowrap;
@@ -325,8 +339,69 @@ button, select { cursor: pointer; }
   .tiles { gap: 12px; padding-block: 16px 24px; min-height: calc(var(--tile-selected) + 40px); }
   .tile { border-radius: 16px; }
   .tile[aria-current] { border-width: 4px; }
-  .tile .label { top: 6px; left: 6px; padding: 0 8px; }
+  .tile .label { top: 5px; left: 5px; padding: 0 7px; font-size: 12px; line-height: 20px; }
   .more { bottom: calc(24px + var(--tile) / 2 - 22px); width: 44px; height: 44px; }
+}
+
+@media (max-width: 359px) {
+  .players { padding: 0 32px 0 14px; background-position: right 13px center; }
+  .search { padding: 0 14px; }
+}
+/* Phones with the browser's bars showing: a smaller picture and row, so more fits. */
+@media (max-width: 559px) and (max-height: 740px) {
+  :root { --tile: 76px; --tile-selected: 96px; }
+  .header { gap: 10px; min-height: 162px; padding-top: 10px; }
+  .art { flex-basis: 120px; min-height: 120px; margin-top: 12px; }
+  .hero, .hero-text { gap: 10px; }
+  .hero { padding-top: 12px; }
+  .button { min-height: 48px; }
+  .tiles { padding-block: 12px 14px; min-height: calc(var(--tile-selected) + 26px); }
+  .more { bottom: calc(14px + var(--tile) / 2 - 22px); }
+}
+
+/* Phones held sideways: everything on one screen. */
+@media (min-width: 560px) and (max-height: 480px) {
+  :root { --tile: 72px; --tile-selected: 88px; --split: 45%; }
+  .home { min-height: 100vh; min-height: 100svh; }
+  .header { flex-wrap: nowrap; gap: 12px; padding-top: 10px; }
+  .brand { margin-right: 0; font-size: 20px; }
+  .genres {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    flex-wrap: nowrap;
+    margin: -9px;
+    padding: 9px 24px 9px 9px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 9px, #000 calc(100% - 24px), transparent);
+  }
+  .genre { flex: none; padding: 0 14px; }
+  .tools { flex: none; margin-left: auto; }
+  .players { padding: 0 32px 0 14px; background-position: right 13px center; }
+  .search { flex: none; width: clamp(108px, 19vw, 200px); padding: 0 14px; }
+  /* Play sits beside the facts. */
+  .hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: end;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 0 0;
+  }
+  .hero > * { grid-column: 1 / -1; }
+  .hero > .button { grid-column: 1; justify-self: start; min-height: 44px; padding: 0 28px; font-size: 18px; }
+  .hero > .facts { grid-column: 2; grid-row: 4; gap: 0 14px; }
+  .hero > #play { grid-row: 4; }
+  .hero-text { gap: 8px; }
+  .title { font-size: max(15px, min(32px, 100cqi / (var(--longest, 6) * .92))); }
+  .line { font-size: 16px; line-height: 1.3; }
+  .news { font-size: 15px; line-height: 1.3; }
+  .tiles { gap: 12px; padding-block: 10px 12px; min-height: calc(var(--tile-selected) + 22px); }
+  .tile { border-radius: 14px; }
+  .tile[aria-current] { border-width: 4px; }
+  .tile .label { top: 4px; left: 4px; padding: 0 6px; font-size: 11px; line-height: 18px; }
+  .more { bottom: calc(12px + var(--tile) / 2 - 22px); width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-motion: no-preference) { .tiles { scroll-behavior: smooth; } }
