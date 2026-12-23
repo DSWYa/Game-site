@@ -66,7 +66,7 @@ after(async () => {
 });
 
 /** Open the homepage. `games` replaces the catalogue; `now` fixes the clock. */
-async function open(t, { games, now = NOON, viewport = DESKTOP, path: address = '', setUp, ...options } = {}) {
+async function open(t, { games, now = NOON, viewport = DESKTOP, path: address = '', setUp, waitUntil, ...options } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', timezoneId: 'UTC', ...options });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -76,7 +76,7 @@ async function open(t, { games, now = NOON, viewport = DESKTOP, path: address = 
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   if (games) await page.route('**/catalog.json', (route) => route.fulfill({ json: { games } }));
   await setUp?.(page);
-  await page.goto(site.url + address);
+  await page.goto(site.url + address, { waitUntil });
   return page;
 }
 
@@ -110,7 +110,7 @@ test('pointing at or tabbing to a tile previews it', async (t) => {
   await tile(page, 'Pocket Golf').hover();
   await waitForTitle(page, 'Pocket Golf');
   assert.equal(await page.locator('#player-count').textContent(), '1 to 4 players');
-  assert.match(await page.locator('#art img').getAttribute('src'), /golf/);
+  assert.match(await page.locator('#art img').last().getAttribute('src'), /golf/);
   assert.equal(await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(20, 96, 109)');
 
   await page.locator('#play').focus();
@@ -324,7 +324,7 @@ test('text has at least 4.5:1 contrast over every sample cover, and over plain w
     { ...GAMES.golf, slug: 'white', title: 'White' },
     { ...GAMES.golf, slug: 'black', title: 'Black' },
   ];
-  for (const viewport of [DESKTOP, { width: 1024, height: 768 }, PHONE]) {
+  for (const viewport of [DESKTOP, { width: 1024, height: 768 }, PHONE, { width: 844, height: 390 }, { width: 520, height: 420 }]) {
     const page = await open(t, {
       games,
       viewport,
@@ -334,9 +334,11 @@ test('text has at least 4.5:1 contrast over every sample cover, and over plain w
     });
     for (const { title } of games) {
       await tile(page, title).focus();
+      await page.waitForFunction(() => document.querySelectorAll('#art img').length === 1);
       await page.locator('#art img').evaluate((el) => el.decode());
       const texts = await page.evaluate(findText);
-      assert.ok(texts.length >= 11, `${title}: found ${texts.length} pieces of text`);
+      const least = viewport.height < 500 ? 5 : 11; // the rest is out of sight
+      assert.ok(texts.length >= least, `${title}: found ${texts.length} pieces of text`);
       // Hide the text, then compare its colour with every pixel that was behind it.
       const hide = await page.addStyleTag({ content: '*, ::placeholder { color: transparent !important }' });
       const shot = (await page.screenshot()).toString('base64');
@@ -360,6 +362,11 @@ function findText() {
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (!node.data.trim() || !node.parentElement.checkVisibility()) continue;
+      // Genres that scroll out of sight, or are fading out at the edge, come into view on a swipe.
+      if (root.matches('.genre')) {
+        const [row, button] = [root.parentElement, root].map((el) => el.getBoundingClientRect());
+        if (button.right > row.right - 24 && getComputedStyle(root.parentElement).overflowX === 'auto') continue;
+      }
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) add(node.data, getComputedStyle(node.parentElement).color, rect);
@@ -393,6 +400,120 @@ async function measure({ texts, shot }) {
     return { text, contrast };
   });
 }
+
+test('coming back restores the search, filters, game and row', async (t) => {
+  const page = await open(t, {
+    games: list(30),
+    viewport: { width: 1024, height: 768 },
+    setUp: (p) => p.route('**/play.html*', (route) => route.fulfill({ contentType: 'text/html', body: 'player' })),
+  });
+  const place = () =>
+    page.evaluate(() => ({
+      genre: document.querySelector('.genre[aria-pressed="true"]').textContent,
+      players: document.getElementById('players').value,
+      search: document.getElementById('search').value,
+      title: document.getElementById('title').textContent,
+      left: document.getElementById('tiles').scrollLeft,
+    }));
+  await page.getByRole('button', { name: 'Arcade' }).click();
+  await page.locator('#players').selectOption('one');
+  await page.locator('#search').fill('game');
+  await page.locator('#after').click(); // scroll the row away from the selected game
+  await page.locator('#before').waitFor();
+  const first = await place();
+  assert.ok(first.left > 0);
+  await page.locator('#play').click(); // at once, before any pause
+  await page.waitForURL('**/play.html*');
+  await page.goBack();
+  await page.locator('.tile').first().waitFor();
+  assert.deepEqual(await place(), first);
+  assert.equal((await visible(page)).length, 7);
+
+  await page.keyboard.press('End');
+  const second = await place();
+  assert.notEqual(second.title, first.title);
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/play.html*');
+  await page.goBack();
+  await page.locator('.tile').first().waitFor();
+  assert.deepEqual(await place(), second);
+
+  // A place that no longer makes sense is not an error.
+  await page.evaluate(() => history.replaceState({ genre: 'Gone', players: 'any', search: '', game: 'gone', left: 0, top: 0 }, ''));
+  await page.reload();
+  await page.locator('.tile').first().waitFor();
+  assert.equal(await heading(page), 'Game 0');
+  assert.deepEqual(page.errors, []);
+});
+
+test('covers out of sight wait, and the artwork stays until the next has loaded', async (t) => {
+  const covers = new Set();
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const page = await open(t, {
+    games: list(60),
+    setUp: (p) =>
+      p.route('**/cover.svg', async (route) => {
+        covers.add(route.request().url());
+        if (route.request().url().includes('/g1/')) await held;
+        await route.fulfill({ path: path.join(COVERS, 'cat.svg') });
+      }),
+  });
+  await page.locator('#art img').evaluate((el) => el.decode());
+  assert.match([...covers][0], /\/g0\//);
+  assert.ok(covers.size < 25, `${covers.size} of 60 covers loaded`);
+  await page.locator('.tile').nth(1).focus();
+  assert.deepEqual(
+    await page.locator('#art img').evaluateAll((all) => all.map((el) => [el.getAttribute('src'), el.naturalWidth > 0])),
+    [['games/g0/cover.svg', true], ['games/g1/cover.svg', false]],
+  );
+  release();
+  await page.waitForFunction(() => document.querySelectorAll('#art img').length === 1);
+  assert.match(await page.locator('#art img').getAttribute('src'), /g1/);
+});
+
+test('a slow catalogue or font: says so, and nothing jumps when the games arrive', async (t) => {
+  await Promise.all([DESKTOP, PHONE].map(async (viewport) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const page = await open(t, {
+      viewport,
+      setUp: async (p) => {
+        await p.addInitScript(() => {
+          window.shift = 0;
+          new PerformanceObserver((entries) => entries.getEntries().forEach(({ value }) => { window.shift += value; }))
+            .observe({ type: 'layout-shift', buffered: true });
+        });
+        await p.unroute(/fonts\.(googleapis|gstatic)\.com/);
+        await p.route(/fonts\.(googleapis|gstatic)\.com/, () => {}); // never answers
+        await p.route('**/catalog.json', async (route) => { await held; await route.continue(); });
+      },
+      waitUntil: 'commit', // the font would hold up "load"
+    });
+    await page.getByRole('heading', { name: 'Loading games' }).waitFor();
+    release();
+    await waitForTitle(page, 'Cat Lander');
+    await page.locator('#art img').evaluate((el) => el.decode());
+    assert.ok(await page.locator('#message').isHidden());
+    assert.ok((await page.evaluate(() => window.shift)) < 0.02);
+  }));
+});
+
+test('a phone held sideways shows the row and Play without scrolling, and touch hides the arrows', async (t) => {
+  for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 390, height: 664 }]) {
+    const page = await open(t, { games: list(30), viewport, hasTouch: true, isMobile: true });
+    await page.locator('.tile').first().waitFor();
+    for (const at of [0, 1]) { // 1 has a patch note
+      const current = page.locator('.tile').nth(at);
+      await current.focus();
+      for (const box of [await page.locator('#play').boundingBox(), await current.boundingBox()]) {
+        // The patch note may take a line or two more, but the tiles must still show.
+        assert.ok(box.y >= 0 && box.y + box.height <= viewport.height + at * 60, `Game ${at} at ${viewport.width}`);
+      }
+    }
+    assert.equal(await page.locator('.more:visible').count(), 0);
+  }
+});
 
 test('site files use relative addresses only', async () => {
   for (const file of ['index.html', 'home.css', 'home.js']) {

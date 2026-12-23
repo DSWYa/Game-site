@@ -1,5 +1,7 @@
 // Opens the game named in the address in a full-window frame. See docs/CONTRACT.md.
-const IDLE = 2500; // the back button fades after this long without mouse or touch
+const IDLE = 2500; // the back button fades after this long
+const LEAVE = 600; // or this long after the pointer moves away from it
+const NEAR = 24; // pixels around the button that count as going for it
 const ARM = 350; // a button that has just appeared ignores presses meant for the game under it
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +16,7 @@ async function start() {
   const slug = new URLSearchParams(location.search).get('game');
   let games;
   try {
-    const response = await fetch('catalog.json', { cache: 'no-cache' });
+    const response = await fetch('catalog.json', { cache: 'no-cache', signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error(`catalog.json: ${response.status}`);
     ({ games } = await response.json());
     if (!Array.isArray(games)) throw new Error('catalog.json has no games');
@@ -44,8 +46,8 @@ function play(game) {
   frame = document.createElement('iframe');
   frame.className = 'game';
   frame.title = game.title;
-  frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; screen-wake-lock; clipboard-write';
-  frame.allowFullscreen = true;
+  frame.allow = 'autoplay; gamepad; accelerometer; gyroscope; screen-wake-lock; clipboard-write';
+  frame.allowFullscreen = true; // not in "allow" as well: browsers warn, and older ones only know this
   // storage-shim.js sends "gamestart" before any of the game's own code runs, on every load.
   // "load" repeats the work for pages that rewrite themselves, which drops listeners.
   frame.addEventListener('gamestart', attach);
@@ -61,8 +63,10 @@ function play(game) {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' && document.activeElement === document.body) focusGame();
   });
-  back.addEventListener('blur', showBack);
+  back.addEventListener('blur', () => showBack());
   showBack();
+  // Count the first showing from when the game appears, not from when it starts to download.
+  frame.addEventListener('gamestart', () => showBack(), { once: true });
 }
 
 /** Listen inside the game's page, without ever changing what the game receives. */
@@ -100,34 +104,49 @@ function focusGame() {
   frame.contentWindow.focus();
 }
 
+// The button shows once on opening. After that it comes back only when the pointer goes to its
+// corner, or a finger taps there, so games steered by mouse or touch keep the whole window.
 let lastPlace;
+let wasNear = false;
 function onPointer(event) {
-  if (event.type === 'pointerdown') {
+  const press = event.type === 'pointerdown';
+  if (press) {
     // Games often cancel presses, which would also stop the browser from moving focus.
     if (event.view !== window && document.activeElement !== frame) focusGame();
   } else {
     if (event.pointerType === 'touch') return; // a drag; the touch itself already counted
+    if (event.buttons) return; // dragging or drawing, not going for the button
     if (event.view.document.pointerLockElement) return; // steering, with no pointer on screen
     // Browsers also report movement when the page moves under a still mouse.
     const place = `${event.screenX},${event.screenY}`;
     if (place === lastPlace) return;
     lastPlace = place;
   }
-  showBack();
+  const { right, bottom } = back.getBoundingClientRect();
+  const near = event.clientX < right + NEAR && event.clientY < bottom + NEAR;
+  if (near) showBack(press);
+  else if (wasNear) hideAfter(LEAVE);
+  wasNear = near;
 }
 
 let idleTimer;
 let armTimer;
-function showBack() {
-  if (!back.classList.contains('is-visible')) {
+/** `press`: the game has just been pressed here, so give it time for another before taking over. */
+function showBack(press = false) {
+  if (!back.classList.contains('is-visible') || (press && !back.classList.contains('is-armed'))) {
     back.classList.add('is-visible');
+    clearTimeout(armTimer);
     armTimer = setTimeout(() => back.classList.add('is-armed'), ARM);
   }
+  hideAfter(IDLE);
+}
+
+function hideAfter(delay) {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     clearTimeout(armTimer);
     back.classList.remove('is-visible', 'is-armed');
-  }, IDLE);
+  }, delay);
 }
 
 /** Step back to the library the player came from, keeping its place. Otherwise follow the link. */

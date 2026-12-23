@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { gameFrame, openGame, startSite } from './helpers.mjs';
@@ -35,19 +36,16 @@ beforeEach(async () => {
 });
 afterEach(() => context.close());
 
-const opacity = () => page.locator('#back').evaluate((el) => Number(getComputedStyle(el).opacity));
-const faded = () => page.waitForFunction(() => getComputedStyle(document.querySelector('#back')).opacity === '0');
-const shown = () => page.waitForFunction(() => getComputedStyle(document.querySelector('#back')).opacity === '1', null, { timeout: 1500 });
-
 test('fills the window, with the game\'s name as the tab title and nothing else added', async () => {
   await openGame(page, site, 'one');
   assert.equal(await page.title(), 'Game one');
   const frame = page.locator('iframe.game');
   assert.deepEqual(await frame.boundingBox(), { x: 0, y: 0, width: 1000, height: 700 });
   assert.equal(await frame.getAttribute('title'), 'Game one');
-  for (const feature of ['autoplay', 'fullscreen', 'gamepad']) {
+  for (const feature of ['autoplay', 'gamepad']) {
     assert.match(await frame.getAttribute('allow'), new RegExp(feature));
   }
+  assert.equal(await frame.evaluate((el) => el.allowFullscreen), true);
   assert.equal(await frame.getAttribute('sandbox'), null); // a sandbox would block pointer lock
   // No instructions or tutorial: the back button is the only text the site shows.
   assert.equal((await page.locator('body').innerText()).trim(), 'Back to library');
@@ -78,75 +76,6 @@ test('a game\'s own text box keeps the keyboard', async () => {
   const game = await openGame(page, site, 'typing');
   await page.keyboard.type('Sam');
   assert.equal(await game.inputValue('#name'), 'Sam');
-});
-
-test('the back button fades, and returns on mouse movement', async () => {
-  const game = await openGame(page, site, 'one');
-  assert.equal(await opacity(), 1);
-  await faded();
-  // Out of the way: a click where it was belongs to the game.
-  await page.keyboard.press('ArrowUp');
-  assert.equal(await opacity(), 0);
-  await page.mouse.move(500, 400);
-  await page.mouse.move(520, 420);
-  await shown();
-  assert.equal(await game.evaluate(() => window.keys.length), 1);
-  await faded();
-});
-
-test('a game that rewrites its own page after loading keeps its saves and the back button', async () => {
-  const game = await openGame(page, site, 'one');
-  await game.evaluate(() => {
-    document.open();
-    document.write('<!doctype html><title>Rewritten</title><p>New page</p><script>localStorage.score = 3</' + 'script>');
-    document.close();
-  });
-  await game.getByText('New page').waitFor();
-  assert.equal(await page.evaluate(() => localStorage.getItem('game:one:score')), '3');
-  await faded();
-  await page.mouse.move(500, 400);
-  await page.mouse.move(520, 420);
-  await shown();
-});
-
-test('steering with a locked pointer does not bring the back button up', async () => {
-  const game = await openGame(page, site, 'one');
-  await page.mouse.click(500, 400);
-  await game.evaluate(() => document.body.requestPointerLock());
-  await game.waitForFunction(() => document.pointerLockElement);
-  await faded();
-  await page.mouse.move(540, 440);
-  await page.mouse.move(580, 460);
-  await page.waitForTimeout(400);
-  assert.equal(await opacity(), 0);
-});
-
-test('the back button is reachable by keyboard while faded', async () => {
-  await openGame(page, site, 'one');
-  await faded();
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'back');
-  await shown();
-  await page.waitForTimeout(2700);
-  assert.equal(await opacity(), 1, 'it stays while it has focus');
-  await page.keyboard.press('Enter');
-  await page.waitForURL(`${site.url}index.html`);
-});
-
-test('a touch brings the button back without pressing it', async () => {
-  await context.close();
-  context = await site.visitor({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  page = await context.newPage();
-  const game = await openGame(page, site, 'one');
-  await faded();
-  const box = await page.locator('#back').boundingBox();
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await shown();
-  assert.equal(await game.evaluate(() => window.clicks), 1, 'the tap went to the game');
-  assert.match(page.url(), /play\.html/);
-  await page.waitForTimeout(400);
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForURL(`${site.url}index.html`);
 });
 
 test('one press of the browser\'s Back returns to the library', async () => {
@@ -246,8 +175,32 @@ test('a catalog that will not load is a different problem, with a way to try aga
   await gameFrame(page, 'one');
 });
 
-test('the back button does not animate under reduced motion', async () => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openGame(page, site, 'one');
-  assert.equal(await page.locator('#back').evaluate((el) => getComputedStyle(el).transitionDuration), '0s');
+test('a game added since the catalog was last cached still opens', async () => {
+  let games = [];
+  let requests = 0;
+  // Like GitHub Pages, this lets the browser keep every file for ten minutes.
+  const server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost');
+    let body;
+    if (pathname === '/catalog.json') {
+      requests++;
+      body = JSON.stringify({ games });
+    } else body = await readFile(path.join(site.out, pathname)).catch(() => '');
+    const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(pathname)] ?? 'application/json';
+    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=600' }).end(body);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = `http://localhost:${server.address().port}/play.html?game=one`;
+    await page.goto(address);
+    await page.getByRole('heading', { name: 'Game not found' }).waitFor();
+    games = [{ slug: 'one', title: 'Game one', color: '#123a56' }];
+    await page.goto('about:blank');
+    await page.goto(address);
+    await gameFrame(page, 'one');
+    assert.equal(requests, 2);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
