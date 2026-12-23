@@ -83,8 +83,8 @@ Commands exit non-zero on failure and name the game, the problem and the fix in 
 ## New game or patch
 
 - **New**: adds a folder with all three files.
-- **Patch**: replaces `index.html` and sets `updated` and `patchNote`. `added` and the slug never change. Title, cover and other details change only when the owner asks.
-- Both go live automatically once checks pass. Anything that touches files outside `games/`, or deletes or renames a game, waits for the owner.
+- **Patch**: replaces `index.html` and sets `updated` and `patchNote`. `added` and the slug never change. A second patch on the same day keeps the same `updated` date but needs a new note. Title, cover and other details change only when the owner asks.
+- Both go live automatically once checks pass. Anything that touches files outside `games/`, or deletes or renames a game, waits for the owner. `check` fails on a removed game unless it is given `--allow-removed=<slug>`, which is only for removals the owner has approved.
 
 ## Working rules
 
