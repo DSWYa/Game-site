@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Free Play</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,800;125,900&family=Figtree:wght@400;600;700&display=swap">
+<style>
+body{margin:0}*{box-sizing:border-box}button,input{font:inherit}button{cursor:pointer}
+.tile{transition:transform .18s ease-out}.tile:hover{transform:translateY(-6px)}
+button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;min-height:max(100vh,760px);display:flex;flex-direction:column;overflow:hidden;background:{{f.c}};color:#fff;font-family:Figtree,system-ui,sans-serif;font-size:17px;transition:background .35s">
+<sc-if value="{{home}}" hint-placeholder-val="{{true}}"><div style="position:relative;flex:1;display:flex;flex-direction:column">
+<img src="{{f.src}}" alt="" style="position:absolute;top:0;right:0;width:64%;height:100%;object-fit:cover;clip-path:ellipse(100% 130% at 100% 40%)">
+<header style="position:relative;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;padding:26px max(4vw,20px)">
+<h1 style="margin:0 auto 0 0;font-family:Anybody,sans-serif;font-stretch:125%;font-weight:900;font-size:26px">Free Play</h1>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{genres}}" as="x" hint-placeholder-count="6"><button onClick="{{x.pick}}" aria-pressed="{{x.pressed}}" style="min-height:44px;padding:0 18px;border:0;background:{{x.bg}};color:{{x.fg}};border-radius:99px;font-weight:600">{{x.n}}</button></sc-for></div>
+<input id="q" type="search" aria-label="Search games" placeholder="Search games" value="{{q}}" onInput="{{type}}" style="min-height:44px;width:260px;max-width:100%;padding:0 18px;font-size:16px;border:0;border-radius:99px;background:#fff;color:#16142e">
+</header>
+<sc-if value="{{some}}" hint-placeholder-val="{{true}}"><section style="position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:18px;width:min(33%,460px);min-width:280px;margin-left:max(4vw,20px);padding:24px 0">
+<h2 style="margin:0;font-family:Anybody,sans-serif;font-stretch:125%;font-weight:900;font-size:clamp(40px,5vw,68px);line-height:.98">{{f.name}}</h2>
+<p style="margin:0;font-size:21px;line-height:1.4">{{f.line}}</p>
+<div style="display:flex;flex-wrap:wrap;gap:4px 20px;font-weight:600"><span>{{f.genre}}</span><span>{{f.players}}</span><span>{{f.device}}</span></div>
+<button onClick="{{f.open}}" style="min-height:58px;padding:0 44px;border:0;border-radius:99px;background:#fff;color:#16142e;font-weight:700;font-size:20px">Play</button>
+</section></sc-if>
+<div style="position:relative;padding:0 max(4vw,20px)"><sc-if value="{{none}}" hint-placeholder-val="{{false}}"><div style="padding:60px 0;color:#fff;font-size:20px"><p style="margin:0 0 16px">No games match that search.</p><button onClick="{{reset}}" style="min-height:44px;padding:0 20px;border:0;border-radius:8px;background:#fff;color:#1d2440;font-weight:700">Show all games</button></div></sc-if></div>
+<div style="position:relative;display:flex;gap:16px;overflow-x:auto;align-items:flex-end;padding:20px max(4vw,20px) 22px">
+<sc-for list="{{list}}" as="g" hint-placeholder-count="8"><button class="tile" onClick="{{g.open}}" onMouseEnter="{{g.look}}" onFocus="{{g.look}}" aria-label="{{g.label}}" style="flex:none;width:{{g.w}};height:{{g.w}};padding:0;border:{{g.ring}} solid #fff;border-radius:20px;overflow:hidden;background:{{g.c}}"><img src="{{g.src}}" alt="" style="display:block;width:100%;height:100%;object-fit:cover"></button></sc-for>
+</div>
+<p style="position:relative;align-self:flex-start;margin:0 max(4vw,20px) 18px;padding:5px 12px;border-radius:99px;background:{{f.c}};font-size:14px">Point at a game to preview it. Sample games, for the mockup only.</p>
+</div></sc-if>
+<sc-if value="{{playing}}" hint-placeholder-val="{{false}}"><div style="position:absolute;inset:0"><img src="{{f.src}}" alt="The game running full window" style="width:100%;height:100%;object-fit:cover">
+<button onClick="{{close}}" style="position:absolute;top:20px;left:20px;min-height:48px;padding:0 24px;border:0;border-radius:99px;background:#fff;color:#16142e;font-weight:700;box-shadow:0 4px 0 rgba(0,0,0,.35)">Back to library</button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+const GAMES=[
+{id:'cat',name:'Cat Lander',genre:'Arcade',players:'1 player',device:'Computer',src:'covers/cat.svg',c:'#27245c',line:'Bring the cat down gently. The moon has other plans.',how:'Left and right arrows to tilt, up arrow to burn fuel.'},
+{id:'sushi',name:'Sushi Stack',genre:'Puzzle',players:'1 player',device:'Computer and phone',src:'covers/sushi.svg',c:'#a83440',line:'Stack dinner as high as it will go before it topples.',how:'Click or press space to drop each piece.'},
+{id:'golf',name:'Pocket Golf',genre:'Sports',players:'1 to 4 players',device:'Computer and phone',src:'covers/golf.svg',c:'#14606d',line:'Nine tiny islands, one ball, a lot of ocean.',how:'Drag back from the ball, aim, let go.'},
+{id:'goblin',name:'Goblin Bank',genre:'Strategy',players:'1 player',device:'Computer',src:'covers/goblin.svg',c:'#4a2a62',line:'He guards the vault. You want what is in it.',how:'Click a tile to move. You get three moves a turn.'},
+{id:'bus',name:'Night Bus',genre:'Racing',players:'1 player',device:'Computer',src:'covers/bus.svg',c:'#123a56',line:'Last bus of the night, and you are running late.',how:'Arrow keys to steer, space to brake.'},
+{id:'kettle',name:'Word Kettle',genre:'Puzzle',players:'1 player',device:'Computer and phone',src:'covers/kettle.svg',c:'#1f4a99',line:'Catch letters from the steam and spell before it boils.',how:'Type a word, then press enter.'},
+{id:'plane',name:'Paper Planes',genre:'Arcade',players:'2 players',device:'Computer',src:'covers/plane.svg',c:'#8b3560',line:'Two planes, one keyboard, no mercy.',how:'Player one uses A and D. Player two uses the arrows.'},
+{id:'dig',name:'Deep Dig',genre:'Arcade',players:'1 player',device:'Computer',src:'covers/dig.svg',c:'#6b3423',line:'Drill for gems. Mind the fuel for the trip back up.',how:'Arrow keys to dig. Return to the surface to refuel.'}];
+class Component extends DCLogic {
+constructor(p){super(p);this.state={q:'',genre:'All',open:null,focus:'cat'};}
+renderVals(){const s=this.state,set=(o)=>()=>this.setState(o);
+const deco=(g)=>({...g,open:set({open:g.id,focus:g.id}),look:set({focus:g.id}),label:'Play '+g.name,on:g.id===s.focus,w:g.id===s.focus?'158px':'124px',ring:g.id===s.focus?'5px':'0px'});
+const list=GAMES.filter((g)=>(s.genre==='All'||g.genre===s.genre)&&(g.name+' '+g.genre+' '+g.line+' '+g.players).toLowerCase().includes(s.q.trim().toLowerCase())).map(deco);
+const f=(s.open?deco(GAMES.find((g)=>g.id===s.open)):list.find((g)=>g.id===s.focus))||list[0]||deco(GAMES[0]);
+return {list,none:!list.length,some:list.length>0,q:s.q,type:(e)=>this.setState({q:e.target.value}),reset:set({q:'',genre:'All'}),
+genres:['All','Arcade','Puzzle','Racing','Sports','Strategy'].map((n)=>({n:n==='All'?'All games':n,pick:set({genre:n}),pressed:s.genre===n,bg:s.genre===n?'#fff':'rgba(12,10,32,.72)',fg:s.genre===n?'#16142e':'#fff'})),
+f,home:!s.open,playing:!!s.open,close:set({open:null}),more:GAMES.filter((g)=>g.id!==s.open).slice(0,4).map(deco)};}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+# The checks themselves. Used by check.yml and auto-publish.yml, never started directly.
+# Games run here, and nobody has read their code, so this gets a read-only token and no secrets.
+name: Check site
+
+on:
+  workflow_call:
+    inputs:
+      main:
+        description: With "head", the commit of main to check it against. Without both, the pull request that started the run.
+        type: string
+      head:
+        description: The commit to add to it.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tests and games
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      # Without a ref, this is GitHub's trial merge of the pull request into main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.main }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Add the pull request to the latest site
+        if: inputs.head
+        env:
+          HEAD: ${{ inputs.head }}
+        run: |
+          git fetch --no-tags origin "$HEAD"
+          git -c user.name=check -c user.email=check@localhost merge --no-ff --no-edit "$HEAD"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts
+
+      # HEAD is a merge, so HEAD^1 is exactly the main it was merged into.
+      # Removed games pass here so that the owner can merge a removal on purpose. They never publish
+      # by themselves: can-auto-publish.mjs refuses every deletion and rename.
+      - name: Check the games' files
+        run: npm run check -- --base HEAD^1 --allow-removed
+
+      - name: Point out removed games
+        run: |
+          games() { git ls-tree -d --name-only "$1" games/ | sort; }
+          removed=$(comm -23 <(games HEAD^1) <(games HEAD) | sed 's|^games/||' | paste -sd ' ')
+          if [ -n "$removed" ]; then
+            message="This deletes or renames: $removed. Links and saved progress for these games stop working. Merge it only if you want that."
+            echo "::warning title=Games will disappear::$message"
+            printf '## Games will disappear\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install Chromium
+        run: npx playwright install --only-shell chromium
+
+      - run: npm test
+      - run: npm run build
+      # A change to the site or the tools can break any game, so it opens them all. A change to games
+      # opens only those games: an old game with a problem must not hold up a new one.
+      - name: Open the games
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)games'; then
+            mapfile -t changed < <(git diff --name-only --no-renames HEAD^1 HEAD -- games | cut -d/ -f2 | sort -u)
+            games=()
+            for game in "${changed[@]}"; do
+              if [ -d "games/$game" ]; then games+=("$game"); fi
+            done
+            if [ "${#games[@]}" = 0 ]; then
+              echo "No games to open: this only removes games."
+              exit
+            fi
+            npm run smoke -- "${games[@]}"
+          else
+            npm run smoke
+          fi

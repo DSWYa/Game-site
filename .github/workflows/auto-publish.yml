@@ -1,0 +1,154 @@
+# After "Check" passes, publishes pull requests that only add or change games. Everything else gets a
+# yellow "Auto-publish" note saying why it waits for the owner. To hold a game back, make it a draft.
+#
+# This always runs main's copy of these files. Only the "recheck" job touches the pull request's
+# files, and it cannot write anything.
+name: Auto-publish
+
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+  workflow_dispatch: # to look again, for example after a review is dismissed
+    inputs:
+      pull:
+        description: Pull request number
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  decide:
+    name: Decide
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+      number: ${{ steps.decide.outputs.number }}
+      head: ${{ steps.decide.outputs.head }}
+      main: ${{ steps.decide.outputs.main }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ inputs.pull }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/can-auto-publish.mjs
+      - name: Say why it waits
+        if: steps.decide.outputs.action == 'wait' && steps.decide.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ steps.decide.outputs.head }}
+          REASON: ${{ steps.decide.outputs.reason }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '## Not published automatically\n\n%s\n' "$REASON" >> "$GITHUB_STEP_SUMMARY"
+          # GitHub allows 140 characters.
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state=pending -f context=Auto-publish \
+            -f description="$(printf 'Waiting. %s' "$REASON" | cut -c 1-140)" -f target_url="$RUN" --silent
+
+  recheck:
+    name: Check with the latest site
+    needs: decide
+    if: needs.decide.outputs.action == 'recheck'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-site.yml
+    with:
+      main: ${{ needs.decide.outputs.main }}
+      head: ${{ needs.decide.outputs.head }}
+
+  publish:
+    name: Publish
+    needs: [decide, recheck]
+    if: >-
+      always() && needs.decide.result == 'success' && (needs.decide.outputs.action == 'merge' ||
+      (needs.decide.outputs.action == 'recheck' && needs.recheck.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start Deploy, or this workflow again
+      contents: write # merge
+      pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL: ${{ needs.decide.outputs.number }}
+      HEAD: ${{ needs.decide.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      # Checking again can take minutes, and the pull request or main may have changed meanwhile.
+      - name: Decide once more
+        id: decide
+        env:
+          CHECKED_MAIN: ${{ needs.recheck.result == 'success' && needs.decide.outputs.main || '' }}
+        run: node scripts/can-auto-publish.mjs
+      - name: Merge and start the deploy
+        if: steps.decide.outputs.action != 'wait'
+        env:
+          ACTION: ${{ steps.decide.outputs.action }}
+          MAIN: ${{ steps.decide.outputs.main }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          # A merge made with this token starts no other workflow, so start them here.
+          start() {
+            for wait in 5 15 0; do
+              gh api "$api/actions/workflows/$1/dispatches" -f ref=main "${@:2}" --silent && return
+              sleep "$wait"
+            done
+            return 1
+          }
+          start_over() {
+            echo "The site changed again, so starting over with its latest version."
+            start auto-publish.yml -f "inputs[pull]=$PULL"
+            exit
+          }
+          [ "$ACTION" = merge ] || start_over
+
+          # "sha" makes GitHub refuse if the pull request is no longer the checked commit.
+          # The second question catches a merge that worked although its answer got lost.
+          for wait in 5 15 0; do
+            if gh api -X PUT "$api/pulls/$PULL/merge" -f sha="$HEAD" -f merge_method=squash --silent ||
+              [ "$(gh api "$api/pulls/$PULL" --jq .merged)" = true ]; then
+              gh api "$api/statuses/$HEAD" -f state=success -f context=Auto-publish -f description="Merged. The site is being updated." --silent || true
+              start deploy.yml
+              exit
+            fi
+            [ "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$MAIN" ] || start_over
+            sleep "$wait"
+          done
+          exit 1
+
+  stuck:
+    name: Report a problem
+    needs: [decide, recheck, publish]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ needs.decide.outputs.head || github.event.workflow_run.head_sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$HEAD" ] || exit 0
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state=failure -f context=Auto-publish \
+            -f description="Publishing stopped partway. Open Details, or ask Claude to look." -f target_url="$RUN" --silent
