@@ -173,10 +173,20 @@ async function visit({ context, url, site, seen, timing, stop }) {
     }
   };
   const answers = () => within(cdp.send('Runtime.evaluate', { expression: '1' }), timing.answer);
+  let lost = 0; // time spent on pictures that never came
   const showsNothing = () => unlessBusy(async () => {
     await answers();
-    const { data } = await within(cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }), timing.answer);
-    return isBlank(decodePng(Buffer.from(data, 'base64')));
+    let picture;
+    try {
+      picture = await within(cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }), timing.answer);
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      // Chromium sometimes loses a picture when the page reloads. The game froze only if it does not answer either.
+      await answers();
+      lost += timing.answer;
+      return true;
+    }
+    return isBlank(decodePng(Buffer.from(picture.data, 'base64')));
   }, true);
   const press = (keys) => unlessBusy(async () => {
     played = true;
@@ -190,11 +200,11 @@ async function visit({ context, url, site, seen, timing, stop }) {
   });
   /** Wait for something to look at, pressing keys now and then. False if nothing ever shows. */
   const waitForPicture = async (limit, prods) => {
-    const start = Date.now();
+    const start = Date.now() - lost;
     const left = [...prods];
     for (;;) {
       if (!(await showsNothing())) return true;
-      const waited = Date.now() - start;
+      const waited = Date.now() - start - lost;
       if (waited >= limit) return false;
       // After a crash nothing more is likely to appear.
       if (waited >= limit / 4 && [...seen.exceptions.values()].some((item) => !item.rejected)) return false;
